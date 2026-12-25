@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; connect-src 'none'">
+  <title>Night Ferry · a local AI timetable</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="mark.svg" width="38" height="38" alt=""> Night Ferry</div>
+    <nav><span class="status" id="status" role="status">Learning on device</span><button class="text" type="button" id="about">How it works</button></nav>
+  </header>
+  <main>
+    <div class="intro">
+      <div><p class="eyebrow place">Europe / Lisbon <span>·</span> Fictional timetable</p>
+        <h1>Find a crossing.</h1></div>
+      <p class="lede">Ask for the first or last ferry in a three-hour window. Bringing a bicycle? Mention it in English or Portuguese.</p>
+    </div>
+    <div class="desk">
+      <form id="plan" autocomplete="off">
+        <label for="way">Crossing</label>
+        <select id="way"><option value="out">Quay → Dunes</option><option value="back">Dunes → Quay</option></select>
+        <div class="pair">
+          <div><label for="day">Date</label><input id="day" type="date" min="2026-01-01" max="2027-12-31" required value="2026-12-26"></div>
+          <div><label for="clock">Leave from</label><input id="clock" type="time" required value="00:09"></div>
+        </div>
+        <div id="foldrow" hidden><label for="fold">Which occurrence?</label>
+          <select id="fold"><option value="ask">Choose a time zone offset</option><option value="earlier">First · UTC+1</option><option value="later">Second · UTC+0</option></select>
+        </div>
+        <label for="question">Ask the agent</label>
+        <textarea required id="question" maxlength="160" rows="2" spellcheck="false">Which is the next ferry I can take with a bicycle?</textarea>
+        <button id="submit" class="primary" type="submit" disabled>Find ferry <span aria-hidden="true">→</span></button>
+        <p id="dirty" class="hint" role="status"></p>
+        <noscript>Turn on JavaScript to run the local model.</noscript>
+      </form>
+      <div class="result" aria-live="polite" aria-atomic="true">
+        <div class="sky">
+          <img class="island" src="harbour.svg" alt="">
+          <div class="screen">
+            <p class="eyebrow" id="label">Local journey planner</p>
+            <div class="when" id="when">…</div>
+            <p class="route" id="route">Training the model</p>
+          </div>
+        </div>
+        <div class="slip">
+          <div class="facts">
+            <div><span id="k1">Board</span><strong id="board">—</strong></div>
+            <div><span id="k2">Arrival</span><strong id="arrival">—</strong></div>
+            <div><span id="k3">Bicycle</span><strong id="bike">—</strong></div>
+          </div>
+          <div class="note"><span aria-hidden="true" class="icon">i</span><p id="reason">A local model reads your question. Your input stays in this tab.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="samples" aria-label="Sample journeys">
+      <span>Try a case</span>
+      <button type="button" data-case="bicycle">After midnight</button>
+      <button type="button" data-case="late" lang="pt-PT">Última lancha</button>
+      <button type="button" data-case="fold">Two 01:15s</button>
+      <button type="button" data-case="gap">Missing hour</button>
+      <button type="button" data-case="unknown">Bike unknown</button>
+      <button type="button" data-case="rush">Rush hour</button>
+    </div>
+    <details class="manifest" id="manifest">
+      <summary id="manifest-title">Departure board</summary>
+      <div id="list"></div>
+    </details>
+    <section class="lab" id="lab">
+      <div class="mid"><h2>Inside the agent</h2><span class="eyebrow">On-device trace</span></div>
+      <p id="context" class="lede">Every run uses the same local schedule and checks how much information the model actually needs.</p>
+      <div id="comparison" hidden>
+        <div class="modes" role="group" aria-label="Choose model context">
+          <button type="button" data-mode="compact" aria-pressed="true">Summary</button>
+          <button type="button" data-mode="full" aria-pressed="false">Full timetable</button>
+        </div>
+        <dl class="stats">
+          <div><dt>Input tokens</dt><dd id="input">—</dd></div>
+          <div><dt>Output tokens</dt><dd id="output">—</dd></div>
+          <div><dt>Tool calls</dt><dd id="tools">—</dd></div>
+          <div><dt>Elapsed</dt><dd id="elapsed">—</dd></div>
+        </dl>
+        <ol id="spans"></ol>
+      </div>
+      <div class="postmortem">
+        <div><h3>The ferry that left 83 minutes too early</h3>
+        <p>A passenger asked for the last boat. An older model returned the first. Replay both versions with the same four departures.</p></div>
+        <button type="button" id="replay" class="secondary" disabled>Replay the error <span aria-hidden="true">↗</span></button>
+      </div>
+      <div id="replays" aria-live="polite" hidden></div>
+    </section>
+  </main>
+  <footer><span>Night Ferry · A fictional service, built with AI</span><span>No bookings, accounts or tracking</span></footer>
+  <dialog id="method" aria-labelledby="modalHeading">
+    <div class="mid"><h2 id="modalHeading">How it works</h2><button class="text" id="close" type="button">Close</button></div>
+    <h3>A timetable, not live travel advice</h3>
+    <p>Quay and Dunes are fictional. Each trip takes 23 minutes. The window includes the starting minute and ends just before three hours have passed. A trip at 24:17 belongs to the previous service day. During clock changes the agent measures minutes from local noon minus 12 hours.</p>
+    <h3>A tiny model with six choices</h3>
+    <p>We train a local maximum-entropy policy on English and Portuguese requests. Each turn produces one action. The tools look up crossings, check whether bikes are allowed and select a departure. A separate check can refuse a contradictory choice. A bicycle permit does not guarantee room on the day.</p>
+    <h3>What the numbers mean</h3>
+    <p>One input token represents a word, a number, a punctuation mark, a role marker or a replayed action. We measure both history formats independently. Timing excludes training, rendering and network traffic. Small durations may be rounded by your browser. The browser sends no prompts or traces to any service.</p>
+    <p id="fit"></p>
+  </dialog>
+</body>
+</html>
